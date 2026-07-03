@@ -1,0 +1,7 @@
+.venv
+.secrets
+*__pycache__
+etf/*
+gold/*
+other/*
+results/*

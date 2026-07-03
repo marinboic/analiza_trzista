@@ -2,6 +2,10 @@
 .secrets
 *__pycache__
 etf/*
+!etf/.gitkeep
 gold/*
+!gold/.gitkeep
 other/*
+!other/.gitkeep
 results/*
+!results/.gitkeep

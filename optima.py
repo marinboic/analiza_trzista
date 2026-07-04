@@ -39,12 +39,14 @@ class Optimizacija():
         print(f"{name}: {value:.4f}")
 
 
-  def plot(self, type, risk_free_rate):
+  def plot(self, type, risk_free_rate, save_path=None):
     if type in ['Max Sharpe', 'max sharpe', 'Max sharpe', 'max_sharpe']:
       print('Max sharpe:')
+      plot_title = 'Max sharpe'
       exp_return, volatility, sharpe = self.ef_ms.portfolio_performance(verbose=True, risk_free_rate = risk_free_rate)
     else:
       print('Defined return')
+      plot_title = 'Defined return'
       exp_return, volatility, sharpe = self.ef_df.portfolio_performance(verbose=True, risk_free_rate = risk_free_rate)
     
     f = lambda x: risk_free_rate + sharpe*x
@@ -52,6 +54,9 @@ class Optimizacija():
     plotting.plot_efficient_frontier(EfficientFrontier(self.mu, self.S), show_tickers = True)
     plt.plot(x, f(x))
     plt.scatter(volatility, exp_return, marker = '*', label = f'{type}', color = 'r', s = 100)
-    plt.title('Naslov')
+    plt.title(plot_title)
     plt.legend()
+    if save_path:
+      plt.savefig(save_path, bbox_inches='tight')
     plt.show()
+    plt.close()

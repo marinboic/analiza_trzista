@@ -8,21 +8,26 @@ import yfinance
 def import_and_merge(path :str, start_date :str = '2008-01-01', calculate_returns : bool = True):
   df = None
   for file in os.listdir(path):
-    name = file.split('.')[0]
-    loaded_df = pd.read_csv(os.path.join(path, file), header = 0, usecols = [1,2], names =  ['date', name])
-    loaded_df['date'] = pd.to_datetime(loaded_df['date'])
-    loaded_df = loaded_df.loc[loaded_df.loc[:, 'date'] >= start_date, :]
-    if df is not None:
-      missing_dates = df.loc[~df.loc[:,'date'].isin(loaded_df.loc[:, 'date']), 'date']      # in case loaded df is missing dates from df
-      if len(missing_dates) > 0:
-        print(f'{name} contains missing dates! Dropping...\n')
-        df = df.drop(index = df.loc[df.loc[:,'date'].isin(missing_dates),:].index)          # drop the missing dates
-        missing_dates = 0
-      loaded_df.drop(columns = 'date', inplace = True)
-      df.reset_index(inplace = True, drop = True), loaded_df.reset_index(inplace = True, drop = True)
-      df = pd.concat([df, loaded_df], axis = 1)
+    file_name = file.split('.')
+    if len(file_name) == 2:
+        if file_name[1] != 'csv':
+            continue
+        loaded_df = pd.read_csv(os.path.join(path, file), header = 0, usecols = [1,2], names =  ['date', file_name[0]])
+        loaded_df['date'] = pd.to_datetime(loaded_df['date'])
+        loaded_df = loaded_df.loc[loaded_df.loc[:, 'date'] >= start_date, :]
+        if df is not None:
+            missing_dates = df.loc[~df.loc[:,'date'].isin(loaded_df.loc[:, 'date']), 'date']      # in case loaded df is missing dates from df
+            if len(missing_dates) > 0:
+                print(f'{file_name[0]} contains missing dates! Dropping...\n')
+                df = df.drop(index = df.loc[df.loc[:,'date'].isin(missing_dates),:].index)          # drop the missing dates
+                missing_dates = 0
+            loaded_df.drop(columns = 'date', inplace = True)
+            df.reset_index(inplace = True, drop = True), loaded_df.reset_index(inplace = True, drop = True)
+            df = pd.concat([df, loaded_df], axis = 1)
+        else:
+            df = loaded_df.copy()
     else:
-      df = loaded_df.copy()
+        continue
   df = df.dropna()
   if calculate_returns:
     returns_values = df.iloc[:, 1:].pct_change().dropna()
@@ -82,16 +87,19 @@ class Analiza:
         self.returns = returns
         self.final_df = final_df
 
-    def plot_corr(self):
+    def plot_corr(self, save_path=None):
         """Plots the correlation heatmap of the returns."""
         plt.figure(figsize=(15, 8))
         # We exclude the 'date' column for correlation
         corr_data = self.returns.drop(columns=['date']) if 'date' in self.returns.columns else self.returns
         sns.heatmap(corr_data.corr(), annot=True, fmt='.2f', linewidth=1, cmap='coolwarm')
         plt.title("Returns Correlation Heatmap")
+        if save_path:
+            plt.savefig(save_path, bbox_inches='tight')
         plt.show()
+        plt.close()
 
-    def plot_returns(self):
+    def plot_returns(self, save_path=None):
         """Plots a grid of returns over time."""
         # Extract names excluding the date column
         names = self.returns.columns.drop('date') if 'date' in self.returns.columns else self.returns.columns
@@ -115,9 +123,12 @@ class Analiza:
             fig.delaxes(axs[j])
             
         plt.tight_layout()
+        if save_path:
+            plt.savefig(save_path, bbox_inches='tight')
         plt.show()
+        plt.close()
 
-    def plot_prices(self):
+    def plot_prices(self, save_path=None):
         """Plots closing prices with special handling for Gold (zlato)."""
         if self.final_df is None:
             print("Error: final_df not provided during initialization.")
@@ -142,7 +153,10 @@ class Analiza:
         plt.legend(loc='upper left', bbox_to_anchor=(1, 1))
         plt.grid(True)
         plt.title("Asset Price History")
+        if save_path:
+            plt.savefig(save_path, bbox_inches='tight')
         plt.show()
+        plt.close()
 
     def calculate_ES(self, alpha=0.95):
         """
@@ -161,7 +175,7 @@ class Analiza:
             es_results[col] = es_val
         return es_results
 
-    def returns_hist_with_ES(self, alpha=0.95):
+    def returns_hist_with_ES(self, alpha=0.95, save_path=None):
         """Plots histograms of returns with ES line."""
         names = self.returns.columns.drop('date') if 'date' in self.returns.columns else self.returns.columns
         
@@ -188,4 +202,7 @@ class Analiza:
             fig.delaxes(axs[j])
             
         plt.tight_layout()
+        if save_path:
+            plt.savefig(save_path, bbox_inches='tight')
         plt.show()
+        plt.close()

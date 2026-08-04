@@ -52,19 +52,19 @@ def runner(tickers : list = None, start_date : str = None, end_date : str = None
         
         returns_df = download_etf_data(tickers = tickers , start_date = start_date, end_date = end_date, save_path='etf/etf_data.csv')
         
-        # To test plot_prices, we need the original price data (not just returns)
-        # Let's load the CSV we just saved
         price_df = pd.read_csv('etf/etf_data.csv')
-        
+        price_df.rename(columns = {'Date' : 'date'}, inplace = True)
+        price_df['date'] = pd.to_datetime(price_df['date'])
+
         print("✅ Data successfully downloaded and saved.")
 
-        prices_hpb, returns_df_hpb = import_and_merge('./other', start_date = start_date, calculate_returns = True)
+        prices, returns_df_2 = import_and_merge('./other', start_date = start_date, calculate_returns = True)
 
-        returns_df = pd.merge(returns_df, returns_df_hpb, on = 'date')
+        returns_df = pd.merge(returns_df, returns_df_2, on = 'date')
+        price_df = pd.merge(price_df, prices, on = 'date')
 
         # --- STEP 2: Analysis Initialization ---
         print("\n--- Step 2: Initializing Analysis Engine ---")
-        # We pass both the returns (for correlations/ES) and price_df (for price plots)
         analysis_engine = Analiza(returns=returns_df, final_df=price_df)
         print("✅ Analysis engine ready.")
 
@@ -89,7 +89,17 @@ def runner(tickers : list = None, start_date : str = None, end_date : str = None
 
         # --- STEP 4: Optimization ---
         print("\n--- Performing optimization ---")
-        opt = Optimizacija(returns = returns_df, start_year = 2020, end_year = 2026, frequency = 189)
+        # Reflect the real date range of the merged/cleaned returns_df
+        # (the inner-join and dropna() may have trimmed the head/tail of the user-supplied range).
+        returns_df['date'] = pd.to_datetime(returns_df['date'])
+        real_start = returns_df['date'].min()
+        real_end = returns_df['date'].max()
+        print(f"Effective optimization window: {real_start.date()} -> {real_end.date()}")
+        if real_start.month <= 6:  # start date is between the first and sixth month
+            frequency = 252
+        else:
+            frequency = 126
+        opt = Optimizacija(returns = returns_df, start_year = real_start.year, end_year = real_end.year, frequency = frequency)
 
         opt.max_sharpe(0.012)
 

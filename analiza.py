@@ -142,12 +142,12 @@ class Analiza:
             df_plot['zlato'] = df_plot['zlato'] * 0.84 / 28.3495
             
         plt.figure(figsize=(20, 10))
-        names = df_plot.columns.drop('Date') if 'Date' in df_plot.columns else df_plot.columns
+        names = df_plot.columns.drop('date') if 'date' in df_plot.columns else df_plot.columns
         
         for name in names:
             c = np.random.uniform(0, 1, 3)
             alpha = np.random.uniform(0.5, 1)
-            plt.plot(df_plot['Date'] if 'Date' in df_plot.columns else df_plot.index, 
+            plt.plot(df_plot['date'] if 'date' in df_plot.columns else df_plot.index, 
                     df_plot[name], color=c, label=name, linewidth=2, alpha=alpha)
             
         plt.legend(loc='upper left', bbox_to_anchor=(1, 1))

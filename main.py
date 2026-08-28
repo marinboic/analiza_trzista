@@ -105,9 +105,15 @@ def runner(tickers : list = None, start_date : str = None, end_date : str = None
 
         opt.defined_return(0.1)
 
+        opt.hierarchical_risk_parity()
+
         opt.plot('Max Sharpe', 0.012, save_path=os.path.join(RESULTS_DIR, 'max_sharpe_efficient_frontier.png'))
 
         opt.plot('Defined Return', 0.012, save_path=os.path.join(RESULTS_DIR, 'defined_return_efficient_frontier.png'))
+
+        # --- STEP 5: Export Optimization Results ---
+        print("\n--- Exporting optimization results ---")
+        opt.export_results()
 
     except NameError as e:
         print(f"\n❌ A variable is undefined: {e}")

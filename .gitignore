@@ -1,5 +1,6 @@
 .venv
 .secrets
+.codebase-memory
 *__pycache__
 etf/*
 !etf/.gitkeep

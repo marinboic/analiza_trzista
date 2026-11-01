@@ -4,6 +4,9 @@ from pypfopt import EfficientFrontier
 from pypfopt import risk_models
 from pypfopt import expected_returns
 from pypfopt import plotting
+import scipy.cluster.hierarchy as sch
+if not hasattr(sch, '_LINKAGE_METHODS'):
+    sch._LINKAGE_METHODS = ['single', 'complete', 'average', 'weighted', 'centroid', 'median', 'ward']
 from pypfopt.hierarchical_portfolio import HRPOpt
 import numpy as np
 import matplotlib.pyplot as plt

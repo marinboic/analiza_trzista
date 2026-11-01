@@ -57,11 +57,11 @@ def runner(tickers : list = None, start_date : str = None, end_date : str = None
         price_df['date'] = pd.to_datetime(price_df['date'])
 
         print("✅ Data successfully downloaded and saved.")
+        if len(os.listdir('./other')) > 1:
+            prices, returns_df_2 = import_and_merge('./other', start_date = start_date, calculate_returns = True)
 
-        prices, returns_df_2 = import_and_merge('./other', start_date = start_date, calculate_returns = True)
-
-        returns_df = pd.merge(returns_df, returns_df_2, on = 'date')
-        price_df = pd.merge(price_df, prices, on = 'date')
+            returns_df = pd.merge(returns_df, returns_df_2, on = 'date')
+            price_df = pd.merge(price_df, prices, on = 'date')
 
         # --- STEP 2: Analysis Initialization ---
         print("\n--- Step 2: Initializing Analysis Engine ---")

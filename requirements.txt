@@ -4,3 +4,7 @@ matplotlib
 seaborn
 numpy
 PyPortfolioOpt
+google-adk
+litellm==1.105.7
+ddgs
+asyncio

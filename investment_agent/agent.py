@@ -8,14 +8,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 import os
 import asyncio
-from tools.web_search import search_text, search_news, extract_content
-
 BASE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BASE_DIR.parent
 load_dotenv(BASE_DIR / '.env')
 MODEL_NAME = os.getenv('MODEL_NAME')
 OLLAMA_API_KEY = os.getenv('API_KEY')
-
+import sys
+sys.path.append(str(BASE_DIR))
+from tools.web_search import search_text, search_news, extract_content
+from tools.crud import create_file
 INSTRUCTION = '''
 You are a personal investment agent.
 Analyze the provided investment portfolio by examining its components.
@@ -34,6 +35,11 @@ Analyze the provided investment portfolio by examining its components.
 # Tools
 You must leverage your `web_search` tool to provide accurate and specific info.
 Always site sources.
+Never parse online documents (such as PDF documents).
+Tighten web search to include only basic information about assets (such as name, class, geography).
+Never explore prices and returns.
+
+In the end, leverage the `create_file("filename.md", content)` tool to save the analysis to a markdown document.
 '''
 
 root_agent = Agent(
@@ -45,7 +51,8 @@ root_agent = Agent(
     tools=[
         FunctionTool(search_text),
         FunctionTool(search_news),
-        FunctionTool(extract_content)
+        FunctionTool(extract_content),
+        FunctionTool(create_file)
     ]
 )
 

@@ -59,7 +59,7 @@ def download_etf_data(tickers, start_date, end_date, save_path='etf/etf_data.csv
     df_close.rename(columns={df_close.columns[0]: 'Date'}, inplace=True)
     
     # 4. Clean data: Remove rows where all asset prices are NaN
-    df_close = df_close.dropna(how='all').reset_index(drop=True)
+    #df_close = df_close.dropna(how='all').reset_index(drop=True)
     
     # Create directory and save
     os.makedirs(os.path.dirname(save_path), exist_ok=True)
@@ -68,7 +68,8 @@ def download_etf_data(tickers, start_date, end_date, save_path='etf/etf_data.csv
     
     # 5. Calculate returns
     # We exclude the 'Date' column (index 0) for the percentage change
-    returns_values = df_close.iloc[:, 1:].pct_change().dropna()
+    returns_values = df_close.iloc[:, 1:].pct_change()
+    #returns_values = df_close.iloc[:, 1:].pct_change().dropna()
     
     # Re-attach the date column (skipping the first row because pct_change creates a NaN)
     returns_df = returns_values.copy()
@@ -76,6 +77,142 @@ def download_etf_data(tickers, start_date, end_date, save_path='etf/etf_data.csv
     
     return returns_df
 
+def generate_data_report(returns_df: pd.DataFrame) -> dict:
+    """Generate structured data quality report. Returns dict with actionable metrics."""
+    df = returns_df.copy()
+    cols = df.drop(columns=['date']).columns if 'date' in df.columns else df.columns
+    
+    nan_counts = {c: int(df[c].isna().sum()) for c in cols}
+    total_rows = len(df)
+    nan_median = float(pd.Series(list(nan_counts.values())).median())  # FIX: list() conversion
+    
+    problematic = {c: v for c, v in nan_counts.items() if v > 2 * nan_median}
+    dropna_retained = len(df.dropna()) / total_rows if total_rows > 0 else 0.0
+    
+    recs = []
+    if problematic:
+        recs.append(f"Consider dropping columns: {list(problematic.keys())}")
+    if dropna_retained < 0.5:
+        recs.append("Dropping NaN rows retains <50% data — consider column removal or imputation")
+    elif dropna_retained < 0.9:
+        recs.append("Dropping NaN rows loses >10% data — review column-specific NaN patterns")
+    if not recs:
+        recs.append("Data quality acceptable for analysis")
+    
+    report = {
+        "nan_counts": nan_counts,
+        "problematic_columns": problematic,
+        "nan_median": nan_median,
+        "total_rows": total_rows,
+        "dropna_retention_ratio": dropna_retained,
+        "recommendations": recs,
+    }
+    
+    # Pretty print (keeps existing CLI behavior)
+    print("\n=== Data Quality Report ===")
+    print(f"Total rows: {total_rows}")
+    print(f"NaN per column: {nan_counts}")
+    print(f"Median NaN: {nan_median}")
+    print(f"Problematic columns (>2×median): {problematic or 'None'}")
+    print(f"Retention after dropna(): {dropna_retained:.1%}")
+    for r in recs:
+        print(f"  → {r}")
+    print("===========================\n")
+    
+    return report
+
+def proceed_or_trim_decision(returns_df: pd.DataFrame, report: dict = None) -> tuple[pd.DataFrame, dict]:
+    """
+    Interactive NaN handling. Returns (cleaned_df, decision_metadata).
+    If report is None, generates it internally.
+    """
+    if report is None:
+        report = generate_data_report(returns_df)
+    
+    df = returns_df.copy()
+    meta = {"action": "none", "columns_dropped": [], "rows_dropped": 0, "fill_method": None}
+    
+    # Non-interactive fast-path: if retention >= 90%, auto-dropna and continue
+    if report["dropna_retention_ratio"] >= 0.9:
+        cleaned = df.dropna().reset_index(drop=True)
+        meta.update(action="auto_dropna", rows_dropped=len(df) - len(cleaned))
+        print(f"✅ Auto-cleaned: dropped {meta['rows_dropped']} rows ({meta['rows_dropped']/len(df):.1%})")
+        return cleaned, meta
+    
+    # Interactive menu
+    print("\n--- NaN Handling Options ---")
+    print(f"  Current retention if dropna(): {report['dropna_retention_ratio']:.1%}")
+    print(f"  Problematic columns: {list(report['problematic_columns'].keys()) or 'None'}")
+    print("  [1] Drop rows with any NaN (dropna)")
+    print("  [2] Drop problematic columns only")
+    print("  [3] Forward-fill (ffill) then drop remaining NaN")
+    print("  [4] Interpolate (time) then drop remaining NaN")
+    print("  [5] Mean-fill per column then drop remaining NaN")
+    print("  [6] Custom: drop columns exceeding __% NaN")
+    print("  [7] Continue as-is (may break downstream)")
+    print("  [0] Abort")
+    
+    while True:
+        choice = input("Choose option [0-7]: ").strip()
+        
+        if choice == "0":
+            raise KeyboardInterrupt("User aborted NaN handling")
+        
+        elif choice == "1":
+            cleaned = df.dropna().reset_index(drop=True)
+            meta.update(action="dropna", rows_dropped=len(df) - len(cleaned))
+            break
+        
+        elif choice == "2":
+            cols_to_drop = list(report["problematic_columns"].keys())
+            cleaned = df.drop(columns=cols_to_drop).dropna().reset_index(drop=True)
+            meta.update(action="drop_problematic_cols", columns_dropped=cols_to_drop,
+                        rows_dropped=len(df) - len(cleaned))
+            break
+        
+        elif choice == "3":
+            cleaned = df.ffill().dropna().reset_index(drop=True)
+            meta.update(action="ffill_then_dropna", fill_method="ffill",
+                        rows_dropped=len(df) - len(cleaned))
+            break
+        
+        elif choice == "4":
+            cleaned = df.interpolate(method="time").dropna().reset_index(drop=True)
+            meta.update(action="interpolate_then_dropna", fill_method="time_interpolate",
+                        rows_dropped=len(df) - len(cleaned))
+            break
+        
+        elif choice == "5":
+            cleaned = df.fillna(df.mean(numeric_only=True)).dropna().reset_index(drop=True)
+            meta.update(action="mean_fill_then_dropna", fill_method="mean",
+                        rows_dropped=len(df) - len(cleaned))
+            break
+        
+        elif choice == "6":
+            try:
+                thresh = float(input("Max NaN % per column (0-100): ").strip())
+                thresh = max(0, min(100, thresh)) / 100
+            except ValueError:
+                print("Invalid number, using 50%")
+                thresh = 0.5
+            max_nan = int(thresh * len(df))
+            cols_to_drop = [c for c, v in report["nan_counts"].items() if v > max_nan]
+            cleaned = df.drop(columns=cols_to_drop).dropna().reset_index(drop=True)
+            meta.update(action="custom_threshold_drop", columns_dropped=cols_to_drop,
+                        threshold_pct=thresh*100, rows_dropped=len(df) - len(cleaned))
+            break
+        
+        elif choice == "7":
+            cleaned = df
+            meta.update(action="continue_as_is")
+            print("⚠️  Continuing with NaN data — downstream may fail")
+            break
+        
+        else:
+            print("Invalid choice. Enter 0-7.")
+    
+    print(f"✅ Done. Final shape: {cleaned.shape} (was {df.shape})")
+    return cleaned, meta
 
 class Analiza: 
     def __init__(self, returns, final_df=None):
